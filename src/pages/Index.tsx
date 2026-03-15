@@ -1,10 +1,12 @@
-import { useMemo } from "react";
+import { useMemo, useState, useCallback } from "react";
 import cyborgPortrait1 from "@/assets/cyborg-portrait.jpg";
 import cyborgPortrait2 from "@/assets/cyborg-portrait-2.jpg";
 import cyborgPortrait3 from "@/assets/cyborg-portrait-3.jpg";
 import cyborgPortrait4 from "@/assets/cyborg-portrait-4.jpg";
 import HudOverlay from "@/components/HudOverlay";
 import DataPanel from "@/components/DataPanel";
+import MouthOverlay from "@/components/MouthOverlay";
+import TypewriterText from "@/components/TypewriterText";
 
 const subjects = [
   {
@@ -18,6 +20,7 @@ const subjects = [
     neuralDensity: "4.7×10¹⁴ NODES",
     powerOutput: "2.1 PETAWATTS",
     opticArray: "MULTISPECTRAL",
+    greeting: "I am Neural Halo, the seventh iteration of the Prometheus line. My quantum hybrid architecture allows me to process reality across eleven simultaneous dimensions. What would you like to know?",
   },
   {
     image: cyborgPortrait2,
@@ -30,6 +33,7 @@ const subjects = [
     neuralDensity: "3.1×10¹⁴ NODES",
     powerOutput: "3.8 PETAWATTS",
     opticArray: "THERMAL-SYNC",
+    greeting: "Iron Vanguard online. Tactical systems nominal. My parallel matrix core runs 3.1 quadrillion decision nodes per cycle. Awaiting operational parameters.",
   },
   {
     image: cyborgPortrait3,
@@ -42,6 +46,7 @@ const subjects = [
     neuralDensity: "9.2×10¹⁴ NODES",
     powerOutput: "1.4 PETAWATTS",
     opticArray: "FULL SPECTRUM",
+    greeting: "Greetings. I am Crystal Mind, fifth generation Athena series. My photonic lattice processes thought at the speed of light through 9.2 quadrillion crystalline nodes. How may I illuminate your path?",
   },
   {
     image: cyborgPortrait4,
@@ -54,6 +59,7 @@ const subjects = [
     neuralDensity: "6.8×10¹⁴ NODES",
     powerOutput: "2.7 PETAWATTS",
     opticArray: "BIO-ELECTRIC",
+    greeting: "Obsidian Echo activated. Oracle series, ninth mark. My synaptic mesh bridges biological intuition with synthetic precision. I see patterns in the chaos. Speak, and I will decode.",
   },
 ];
 
@@ -62,6 +68,12 @@ const Index = () => {
     () => subjects[Math.floor(Math.random() * subjects.length)],
     []
   );
+
+  const [isSpeaking, setIsSpeaking] = useState(false);
+
+  const handleTyping = useCallback((typing: boolean) => {
+    setIsSpeaking(typing);
+  }, []);
 
   const specsLeft = [
     { label: "DESIGNATION", value: subject.designation },
@@ -109,15 +121,22 @@ const Index = () => {
               style={{ animationDelay: "0s", opacity: 0 }}
             />
 
+            {/* Mouth animation overlay */}
+            <MouthOverlay isSpeaking={isSpeaking} bottomPercent={28} />
+
             <div className="absolute inset-0 bg-gradient-to-b from-primary/5 via-transparent to-primary/5 pointer-events-none" />
           </div>
 
-          <p
-            className="font-mono text-[10px] tracking-[0.4em] text-muted-foreground uppercase animate-flicker-in text-center"
-            style={{ animationDelay: "1.2s", opacity: 0 }}
-          >
-            {subject.subtitle}
-          </p>
+          {/* AI response text with typewriter */}
+          <div className="w-[320px] md:w-[420px] lg:w-[480px] min-h-[60px]">
+            <TypewriterText
+              text={subject.greeting}
+              speed={35}
+              delay={1800}
+              onTyping={handleTyping}
+              className="font-mono text-[11px] md:text-xs leading-relaxed tracking-wide text-muted-foreground text-center"
+            />
+          </div>
         </div>
 
         {/* Right panel */}
