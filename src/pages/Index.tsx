@@ -1,155 +1,234 @@
-import { useMemo, useState, useCallback } from "react";
-import cyborgPortrait1 from "@/assets/cyborg-portrait.jpg";
-import cyborgPortrait2 from "@/assets/cyborg-portrait-2.jpg";
-import cyborgPortrait3 from "@/assets/cyborg-portrait-3.jpg";
-import cyborgPortrait4 from "@/assets/cyborg-portrait-4.jpg";
-import HudOverlay from "@/components/HudOverlay";
-import DataPanel from "@/components/DataPanel";
-import MouthOverlay from "@/components/MouthOverlay";
-import TypewriterText from "@/components/TypewriterText";
+import { useState, useCallback, useRef } from 'react';
+import { motion } from 'framer-motion';
+import { Settings, Volume2, VolumeX, Brain, MessageSquare } from 'lucide-react';
+import CharacterDisplay from '@/components/CharacterDisplay';
+import SpeechBubble from '@/components/SpeechBubble';
+import LevelBar from '@/components/LevelBar';
+import FABMenu from '@/components/FABMenu';
+import DailyRewardPopup from '@/components/DailyRewardPopup';
+import DataOverlay from '@/components/DataOverlay';
+import LeaderboardOverlay from '@/components/LeaderboardOverlay';
+import SettingsMenu from '@/components/SettingsMenu';
+import { useUserProgress } from '@/hooks/useUserProgress';
+import { useTTS } from '@/hooks/useTTS';
+import { parseCSV, readFileAsText, fileToJSON } from '@/lib/fileParser';
+import { CharacterState, FileData } from '@/types/app';
 
-const subjects = [
-  {
-    image: cyborgPortrait1,
-    alt: "Neural Halo MK-VII — Female cyborg with fiber optic neural tendrils",
-    title: "Neural Halo",
-    subtitle: "Synthetic Consciousness Platform v7.0",
-    designation: "NEURAL HALO MK-VII",
-    series: "PROMETHEUS",
-    cogArch: "QUANTUM HYBRID",
-    neuralDensity: "4.7×10¹⁴ NODES",
-    powerOutput: "2.1 PETAWATTS",
-    opticArray: "MULTISPECTRAL",
-    greeting: "I am Neural Halo, the seventh iteration of the Prometheus line. My quantum hybrid architecture allows me to process reality across eleven simultaneous dimensions. What would you like to know?",
-  },
-  {
-    image: cyborgPortrait2,
-    alt: "Iron Vanguard MK-III — Male cyborg with exposed titanium skull plating",
-    title: "Iron Vanguard",
-    subtitle: "Tactical Combat Chassis v3.2",
-    designation: "IRON VANGUARD MK-III",
-    series: "ARES",
-    cogArch: "PARALLEL MATRIX",
-    neuralDensity: "3.1×10¹⁴ NODES",
-    powerOutput: "3.8 PETAWATTS",
-    opticArray: "THERMAL-SYNC",
-    greeting: "Iron Vanguard online. Tactical systems nominal. My parallel matrix core runs 3.1 quadrillion decision nodes per cycle. Awaiting operational parameters.",
-  },
-  {
-    image: cyborgPortrait3,
-    alt: "Crystal Mind MK-V — Androgynous cyborg with crystalline neural processor",
-    title: "Crystal Mind",
-    subtitle: "Autonomous Intelligence Core v5.1",
-    designation: "CRYSTAL MIND MK-V",
-    series: "ATHENA",
-    cogArch: "PHOTONIC LATTICE",
-    neuralDensity: "9.2×10¹⁴ NODES",
-    powerOutput: "1.4 PETAWATTS",
-    opticArray: "FULL SPECTRUM",
-    greeting: "Greetings. I am Crystal Mind, fifth generation Athena series. My photonic lattice processes thought at the speed of light through 9.2 quadrillion crystalline nodes. How may I illuminate your path?",
-  },
-  {
-    image: cyborgPortrait4,
-    alt: "Obsidian Echo MK-IX — Female cyborg with transparent cranial dome",
-    title: "Obsidian Echo",
-    subtitle: "Neural Interface Nexus v9.0",
-    designation: "OBSIDIAN ECHO MK-IX",
-    series: "ORACLE",
-    cogArch: "SYNAPTIC MESH",
-    neuralDensity: "6.8×10¹⁴ NODES",
-    powerOutput: "2.7 PETAWATTS",
-    opticArray: "BIO-ELECTRIC",
-    greeting: "Obsidian Echo activated. Oracle series, ninth mark. My synaptic mesh bridges biological intuition with synthetic precision. I see patterns in the chaos. Speak, and I will decode.",
-  },
-];
+const AI_API_URL = 'http://localhost:1234/v1/chat/completions';
 
 const Index = () => {
-  const subject = useMemo(
-    () => subjects[Math.floor(Math.random() * subjects.length)],
-    []
-  );
+  const { progress, addPoints, showDailyReward, dismissDailyReward } = useUserProgress();
+  const { isSpeaking, speak, stop, speakStreaming } = useTTS('female');
 
-  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [characterState, setCharacterState] = useState<CharacterState>('idle');
+  const [bubbleText, setBubbleText] = useState('');
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [fileData, setFileData] = useState<FileData | null>(null);
+  const [showData, setShowData] = useState(false);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
 
-  const handleTyping = useCallback((typing: boolean) => {
-    setIsSpeaking(typing);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleImportFile = useCallback(() => {
+    fileInputRef.current?.click();
   }, []);
 
-  const specsLeft = [
-    { label: "DESIGNATION", value: subject.designation },
-    { label: "SERIES", value: subject.series },
-    { label: "COGNITIVE ARCH", value: subject.cogArch },
-  ];
+  const handleFileChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
 
-  const specsRight = [
-    { label: "NEURAL DENSITY", value: subject.neuralDensity },
-    { label: "POWER OUTPUT", value: subject.powerOutput },
-    { label: "OPTIC ARRAY", value: subject.opticArray },
-  ];
+    try {
+      const text = await readFileAsText(file);
+      const data = parseCSV(text, file.name);
+      setFileData(data);
+      setBubbleText(`📂 Loaded "${file.name}" — ${data.rows.length} rows. Ready to analyze!`);
+      if (voiceEnabled) speak(`File loaded: ${file.name}. ${data.rows.length} rows ready for analysis.`);
+    } catch {
+      setBubbleText('❌ Could not read that file. Please try a CSV file.');
+    }
+
+    // Reset input
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }, [speak, voiceEnabled]);
+
+  const handleAnalyze = useCallback(async () => {
+    if (!fileData) {
+      setBubbleText('Please import a file first! Tap the + button to upload a CSV.');
+      return;
+    }
+
+    setCharacterState('thinking');
+    setBubbleText('');
+    setIsStreaming(true);
+
+    const jsonData = fileToJSON(fileData);
+
+    try {
+      const response = await fetch(AI_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'gemma',
+          messages: [
+            {
+              role: 'system',
+              content: 'You are a helpful data analyst AI. Analyze the data and provide insights. If the user writes in Arabic, respond in Egyptian Arabic slang. If in English, respond professionally. Be concise.',
+            },
+            {
+              role: 'user',
+              content: `Analyze this data and give me key insights and any issues:\n${JSON.stringify(jsonData.slice(0, 50))}`,
+            },
+          ],
+          stream: true,
+        }),
+      });
+
+      if (!response.ok || !response.body) throw new Error('AI API error');
+
+      setCharacterState('speaking');
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let fullText = '';
+      let sentenceBuffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value, { stream: true });
+        for (const line of chunk.split('\n')) {
+          if (!line.startsWith('data: ') || line.includes('[DONE]')) continue;
+          try {
+            const parsed = JSON.parse(line.slice(6));
+            const content = parsed.choices?.[0]?.delta?.content;
+            if (content) {
+              fullText += content;
+              sentenceBuffer += content;
+              setBubbleText(fullText);
+
+              // Stream TTS sentence by sentence
+              if (voiceEnabled && /[.!?،؟]/.test(content)) {
+                speakStreaming(sentenceBuffer.trim());
+                sentenceBuffer = '';
+              }
+            }
+          } catch {}
+        }
+      }
+
+      // Speak remaining buffer
+      if (voiceEnabled && sentenceBuffer.trim()) {
+        speakStreaming(sentenceBuffer.trim());
+      }
+
+      // Award points for analysis
+      addPoints(20);
+      setCharacterState('happy');
+      setTimeout(() => setCharacterState('idle'), 2000);
+    } catch (err) {
+      console.error('AI error:', err);
+      setCharacterState('idle');
+      setBubbleText('⚠️ Could not reach the AI. Make sure your API is running and accessible.');
+    } finally {
+      setIsStreaming(false);
+    }
+  }, [fileData, addPoints, voiceEnabled, speakStreaming]);
+
+  const handleWhatsApp = useCallback(() => {
+    const text = encodeURIComponent(`AI Analysis Results:\n\n${bubbleText}`);
+    window.open(`https://wa.me/?text=${text}`, '_blank');
+  }, [bubbleText]);
 
   return (
-    <div className="relative min-h-screen bg-background overflow-hidden flex items-center justify-center">
-      <HudOverlay />
+    <div className="relative min-h-screen bg-background overflow-hidden">
+      {/* Background gradient */}
+      <div className="absolute inset-0 bg-gradient-to-b from-primary/5 via-background to-accent/5 pointer-events-none" />
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[600px] bg-primary/5 rounded-full blur-[120px] pointer-events-none" />
 
-      <div className="relative z-20 flex items-center gap-8 lg:gap-16 px-8 max-w-7xl w-full">
-        {/* Left panel */}
-        <div className="hidden lg:flex flex-1 justify-end">
-          <DataPanel specs={specsLeft} side="left" />
-        </div>
-
-        {/* Center portrait */}
-        <div className="flex flex-col items-center gap-6 flex-shrink-0">
-          <h1
-            className="font-display text-2xl md:text-3xl tracking-[0.3em] text-primary uppercase animate-flicker-in text-center"
-            style={{ animationDelay: "0.1s", opacity: 0 }}
+      {/* Top bar */}
+      <header className="relative z-30 flex items-center justify-between px-4 py-3 safe-area-top">
+        <LevelBar progress={progress} />
+        <div className="flex items-center gap-2 ml-3">
+          <button
+            onClick={() => { voiceEnabled ? stop() : null; setVoiceEnabled(!voiceEnabled); }}
+            className="w-10 h-10 glass rounded-xl flex items-center justify-center"
           >
-            {subject.title}
-          </h1>
-
-          <div className="relative">
-            <div className="absolute -inset-3 border border-border" />
-            <div className="absolute -inset-6 border border-border/30" />
-            <div className="crosshair-corner crosshair-corner--tl -top-6 -left-6" />
-            <div className="crosshair-corner crosshair-corner--tr -top-6 -right-6" />
-            <div className="crosshair-corner crosshair-corner--bl -bottom-6 -left-6" />
-            <div className="crosshair-corner crosshair-corner--br -bottom-6 -right-6" />
-
-            <img
-              src={subject.image}
-              alt={subject.alt}
-              className="w-[320px] md:w-[420px] lg:w-[480px] object-cover animate-flicker-in"
-              style={{ animationDelay: "0s", opacity: 0 }}
-            />
-
-            {/* Mouth animation overlay */}
-            <MouthOverlay isSpeaking={isSpeaking} bottomPercent={28} />
-
-            <div className="absolute inset-0 bg-gradient-to-b from-primary/5 via-transparent to-primary/5 pointer-events-none" />
-          </div>
-
-          {/* AI response text with typewriter */}
-          <div className="w-[320px] md:w-[420px] lg:w-[480px] min-h-[60px]">
-            <TypewriterText
-              text={subject.greeting}
-              speed={35}
-              delay={1800}
-              onTyping={handleTyping}
-              className="font-mono text-[11px] md:text-xs leading-relaxed tracking-wide text-muted-foreground text-center"
-            />
-          </div>
+            {voiceEnabled ? <Volume2 size={16} className="text-primary" /> : <VolumeX size={16} className="text-muted-foreground" />}
+          </button>
+          <button
+            onClick={() => setShowSettings(true)}
+            className="w-10 h-10 glass rounded-xl flex items-center justify-center"
+          >
+            <Settings size={16} className="text-muted-foreground" />
+          </button>
         </div>
+      </header>
 
-        {/* Right panel */}
-        <div className="hidden lg:flex flex-1 justify-start">
-          <DataPanel specs={specsRight} side="right" />
-        </div>
-      </div>
+      {/* Main content */}
+      <main className="relative z-20 flex flex-col items-center justify-center px-4 pt-4 pb-24 min-h-[calc(100vh-80px)]">
+        {/* Speech Bubble */}
+        <motion.div
+          className="mb-4"
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.3 }}
+        >
+          <SpeechBubble text={bubbleText} state={characterState} isStreaming={isStreaming} />
+        </motion.div>
 
-      {/* Mobile data panels */}
-      <div className="absolute bottom-20 left-0 right-0 lg:hidden flex justify-between px-8">
-        <DataPanel specs={specsLeft} side="left" />
-        <DataPanel specs={specsRight} side="right" />
-      </div>
+        {/* Character */}
+        <CharacterDisplay level={progress.level} state={characterState} />
+
+        {/* Action buttons row */}
+        <motion.div
+          className="flex items-center gap-3 mt-6"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.5 }}
+        >
+          <button
+            onClick={handleAnalyze}
+            className="glass rounded-xl px-5 py-3 flex items-center gap-2 glow-primary hover:bg-primary/10 transition-colors"
+          >
+            <Brain size={18} className="text-primary" />
+            <span className="font-display text-sm font-semibold">Analyze</span>
+          </button>
+
+          {bubbleText && (
+            <button
+              onClick={handleWhatsApp}
+              className="glass rounded-xl px-4 py-3 flex items-center gap-2 hover:bg-success/10 transition-colors"
+            >
+              <MessageSquare size={18} className="text-success" />
+              <span className="text-sm font-medium">WhatsApp</span>
+            </button>
+          )}
+        </motion.div>
+      </main>
+
+      {/* Hidden file input */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".csv,.txt"
+        className="hidden"
+        onChange={handleFileChange}
+      />
+
+      {/* FAB Menu */}
+      <FABMenu
+        onImportFile={handleImportFile}
+        onViewDashboard={() => setShowData(true)}
+        onLeaderboard={() => setShowLeaderboard(true)}
+      />
+
+      {/* Overlays */}
+      <DataOverlay show={showData} data={fileData} onClose={() => setShowData(false)} />
+      <LeaderboardOverlay show={showLeaderboard} onClose={() => setShowLeaderboard(false)} userPoints={progress.points} />
+      <SettingsMenu show={showSettings} onClose={() => setShowSettings(false)} />
+      <DailyRewardPopup show={showDailyReward} onDismiss={dismissDailyReward} />
     </div>
   );
 };
