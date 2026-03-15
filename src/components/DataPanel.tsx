@@ -3,7 +3,7 @@ interface Spec {
   value: string;
 }
 
-const DataPanel = ({ specs, side }: { specs: Spec[]; side: "left" | "right" }) => {
+const DataPanel = ({ specs = [], side }: { specs: Spec[]; side: "left" | "right" }) => {
   const align = side === "left" ? "text-left" : "text-right";
 
   return (
