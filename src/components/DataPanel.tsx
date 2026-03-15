@@ -1,19 +1,14 @@
-const specs = [
-  { label: "DESIGNATION", value: "NEURAL HALO MK-VII" },
-  { label: "SERIES", value: "PROMETHEUS" },
-  { label: "COGNITIVE ARCH", value: "QUANTUM HYBRID" },
-  { label: "NEURAL DENSITY", value: "4.7×10¹⁴ NODES" },
-  { label: "POWER OUTPUT", value: "2.1 PETAWATTS" },
-  { label: "OPTIC ARRAY", value: "MULTISPECTRAL" },
-];
+interface Spec {
+  label: string;
+  value: string;
+}
 
-const DataPanel = ({ side }: { side: "left" | "right" }) => {
-  const items = side === "left" ? specs.slice(0, 3) : specs.slice(3);
+const DataPanel = ({ specs, side }: { specs: Spec[]; side: "left" | "right" }) => {
   const align = side === "left" ? "text-left" : "text-right";
 
   return (
     <div className={`flex flex-col gap-6 ${align}`}>
-      {items.map((item, i) => (
+      {specs.map((item, i) => (
         <div
           key={item.label}
           className="animate-flicker-in"
