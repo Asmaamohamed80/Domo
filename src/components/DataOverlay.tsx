@@ -1,83 +1,111 @@
-import { motion, AnimatePresence } from 'framer-motion';
-import { X, FileSpreadsheet } from 'lucide-react';
-import { FileData } from '@/types/app';
+import { useState, useCallback, useRef } from 'react';
+import { CharacterState } from '@/types/app'; 
 
-interface DataOverlayProps {
-  show: boolean;
-  data: FileData | null;
-  onClose: () => void;
-}
-
-const DataOverlay = ({ show, data, onClose }: DataOverlayProps) => {
-  return (
-    <AnimatePresence>
-      {show && (
-        <motion.div
-          className="fixed inset-0 z-[90] bg-background/80 backdrop-blur-md flex flex-col"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-        >
-          {/* Header */}
-          <div className="glass-strong flex items-center justify-between px-4 py-3 border-b border-border">
-            <div className="flex items-center gap-2">
-              <FileSpreadsheet size={18} className="text-primary" />
-              <span className="font-display text-sm font-semibold">
-                {data?.name || 'No Data'}
-              </span>
-              {data && (
-                <span className="text-[10px] text-muted-foreground">
-                  ({data.rows.length} rows × {data.headers.length} cols)
-                </span>
-              )}
-            </div>
-            <button
-              onClick={onClose}
-              className="w-8 h-8 rounded-lg glass flex items-center justify-center hover:bg-muted transition-colors"
-            >
-              <X size={16} />
-            </button>
-          </div>
-
-          {/* Table */}
-          <div className="flex-1 overflow-auto p-4">
-            {data ? (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr>
-                    {data.headers.map((h, i) => (
-                      <th
-                        key={i}
-                        className="text-left text-[10px] uppercase tracking-wider text-muted-foreground font-semibold px-3 py-2 border-b border-border sticky top-0 glass-strong"
-                      >
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.rows.map((row, ri) => (
-                    <tr key={ri} className="border-b border-border/30 hover:bg-muted/20 transition-colors">
-                      {row.map((cell, ci) => (
-                        <td key={ci} className="px-3 py-2 text-foreground/80">
-                          {cell}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <div className="flex flex-col items-center justify-center h-full text-muted-foreground gap-3">
-                <FileSpreadsheet size={40} className="opacity-40" />
-                <p className="text-sm">No data loaded. Import a CSV or Excel file.</p>
-              </div>
-            )}
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
+const STATE_TO_EMOTION: Record<CharacterState, string> = {
+  idle: 'neutral',
+  thinking: 'thinking',
+  speaking: 'speaking',
+  happy: 'happy',
+  concerned:'concerned',
 };
 
-export default DataOverlay;
+interface GenerateOptions {
+  avatarIndex: number;
+  state: CharacterState;
+  audioBlob?: Blob | null;
+  currentDataSegment?: any; // ميزة جديدة: لتحديد أي جزء من البيانات يتم شرحه الآن
+}
+
+export const useDomoAvatar = () => {
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  
+  // التحكم في البيانات المستوردة وظهورها
+  const [isDataVisible, setIsDataVisible] = useState(false); 
+  const [importedData, setImportedData] = useState<any>(null);
+  const [activeDataSegment, setActiveDataSegment] = useState<any>(null); // الجزء النشط حالياً
+
+  const cache = useRef<Map<string, string>>(new Map());
+
+  const blobToBase64 = (blob: Blob): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const result = (reader.result as string).split(',')[1];
+        resolve(result);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  };
+
+  const generateVideo = useCallback(async ({ 
+    avatarIndex, 
+    state, 
+    audioBlob, 
+    currentDataSegment 
+  }: GenerateOptions) => {
+    const emotion = STATE_TO_EMOTION[state];
+    const cacheKey = `avatar${avatarIndex}_${emotion}_${audioBlob ? 'audio' : 'noaudio'}`;
+
+    // تحديث الجزء النشط من البيانات في الواجهة
+    if (currentDataSegment) setActiveDataSegment(currentDataSegment);
+
+    if (!audioBlob && cache.current.has(cacheKey)) {
+      setVideoUrl(cache.current.get(cacheKey)!);
+      return;
+    }
+
+    setIsGenerating(true);
+    setError(null);
+
+    try {
+      const imgRes = await fetch(`/avatar${avatarIndex}.jpg`);
+      const imgBlob = await imgRes.blob();
+      const imageBase64 = await blobToBase64(imgBlob);
+
+      let audioBase64: string | undefined;
+      if (audioBlob) {
+        audioBase64 = await blobToBase64(audioBlob);
+      }
+
+      const res = await fetch('/api/domo-video', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64, audioBase64, emotion }),
+      });
+
+      if (!res.ok) throw new Error('DomoAI request failed');
+      
+      const { videoUrl: url } = await res.json();
+      setVideoUrl(url);
+      if (!audioBlob) cache.current.set(cacheKey, url);
+      
+    } catch (err) {
+      setError('Failed to generate animation');
+      console.error(err);
+    } finally {
+      setIsGenerating(false);
+    }
+  }, []);
+
+  const toggleDataView = useCallback(() => setIsDataVisible(prev => !prev), []);
+  const clearVideo = useCallback(() => {
+    setVideoUrl(null);
+    setActiveDataSegment(null);
+  }, []);
+
+  return { 
+    videoUrl, 
+    isGenerating, 
+    error, 
+    generateVideo, 
+    clearVideo,
+    isDataVisible,
+    toggleDataView,
+    importedData,
+    setImportedData,
+    activeDataSegment // يمكنك استخدامه لعمل Highlighting للبيانات في الـ Overlay
+  };
+};

@@ -1,6 +1,21 @@
-export type CharacterState = 'idle' | 'thinking' | 'speaking' | 'happy';
+// src/types/app.ts
+
+// 1. تحديث حالات الشخصية لتشمل الحالات التي يحتاجها DomoAI
+export type CharacterState = 'idle' | 'thinking' | 'speaking' | 'happy' | 'concerned';
 
 export type CharacterLevel = 1 | 2 | 3;
+
+// 2. تحديث واجهة المكون لتشمل الفيديو وحالة التحميل
+export interface CharacterDisplayProps {
+  level: CharacterLevel;
+  state: CharacterState;
+  avatarIndex: number;
+  isListening?: boolean;
+  isSpeaking?: boolean;
+  // أضف هذه الأسطر الجديدة هنا
+  videoUrl?: string | null;      // لرابط الفيديو من DomoAI
+  isGenerating?: boolean;       // لحالة الانتظار أثناء توليد الفيديو
+}
 
 export interface UserProgress {
   points: number;
@@ -19,6 +34,7 @@ export interface FileData {
   rows: string[][];
 }
 
+// الوظائف المساعدة الموجودة مسبقاً في ملفك
 export function getLevel(points: number): CharacterLevel {
   if (points >= 301) return 3;
   if (points >= 101) return 2;

@@ -48,7 +48,8 @@ export function useTTS(gender: 'female' | 'male' = 'female') {
     const utterance = new SpeechSynthesisUtterance(sentence);
     utterance.voice = getVoice(lang);
     utterance.lang = lang === 'ar' ? 'ar-EG' : 'en-US';
-    utterance.rate = 1.0;
+    // Slightly different pacing for genders to reinforce persona tone
+    utterance.rate = gender === 'female' ? 1.02 : 0.96;
     utterance.pitch = gender === 'female' ? 1.1 : 0.9;
 
     utterance.onend = () => speakNext();
