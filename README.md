@@ -32,9 +32,26 @@ cd <YOUR_PROJECT_NAME>
 # Step 3: Install the necessary dependencies.
 npm i
 
-# Step 4: Start the development server with auto-reloading and an instant preview.
+# Step 4: Create your local env file (DO NOT commit it).
+# On Windows, make sure it's named exactly ".env.local" (not ".ENV").
+copy .env.example .env.local
+
+# Step 5: Start the development server with auto-reloading and an instant preview.
 npm run dev
 ```
+
+## Vercel deployment (Gemini proxy)
+
+This app uses a **secure Vercel Edge proxy** at `/api/chat` so your `GEMINI_API_KEY` stays hidden (never shipped to the browser).
+
+- **Local development (recommended)**:
+
+```sh
+npm run dev:vercel
+```
+
+- **Vercel environment variables**:
+  - Set **`GEMINI_API_KEY`** in Vercel Project Settings → Environment Variables.
 
 **Edit a file directly in GitHub**
 
